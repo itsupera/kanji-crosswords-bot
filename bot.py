@@ -73,9 +73,9 @@ def pick_puzzle():
 class MyClient(discord.Client):
     prefix = '!'
     help_msg = f':person_tipping_hand: Available commands:\n' \
-               f'- `{prefix}play` (or `{prefix}p`): start playing a new puzzle\n' \
+               f'- `{prefix}play` (or `{prefix}p`): get a new puzzle for current difficulty level\n' \
+               f'- `{prefix}play <LEVEL>` (or `{prefix}p <LEVEL>`): get a new puzzle for the given JLPT level (1-{MAX_LEVEL})\n' \
                f'- `{prefix}giveup` (or `{prefix}g`): give up and see the answer\n' \
-               f'- `{prefix}level <LEVEL>` (or `{prefix}l <LEVEL>`): change JLPT level (1-{MAX_LEVEL})\n' \
                f'- `{prefix}help`: show this message'
 
     async def on_ready(self):
@@ -109,8 +109,10 @@ class MyClient(discord.Client):
             await self.process_command(message)
         elif PUZZLE and PUZZLE.is_correct(message.content):
             print(f"Correct!")
+            msg = f'✅ Correct! The mystery kanji was `{PUZZLE.kanji}`!'
             PUZZLE = pick_puzzle()
-            await message.channel.send(f'✅ Correct! The mystery kanji was `{PUZZLE.kanji}`!\nHere is a new one:\n\n{PUZZLE}')
+            msg = f'{msg}\n\nHere is a new one:\n\n{PUZZLE}'
+            await message.channel.send(msg)
         elif PUZZLE:
             await message.channel.send(f"❌ Wrong! The answer is NOT `{message.content}`")
         else:
@@ -119,7 +121,16 @@ class MyClient(discord.Client):
     async def process_command(self, message):
         global PUZZLE, LEVEL
 
-        if message.content[1:] in {'p', 'play'}:
+        if m := re.fullmatch(r'p(?:lay)?(?:\s+(\S+))?\s*', message.content[1:]):
+            if m.group(1):
+                try:
+                    new_level = int(m.group(1))
+                    if new_level not in range(1, MAX_LEVEL + 1):
+                        raise ValueError()
+                except ValueError:
+                    await message.channel.send(f'Invalid level: {m.group(1)}')
+                    return
+                LEVEL = new_level
             print(f"Let's play!")
             PUZZLE = pick_puzzle()
             await message.channel.send(PUZZLE)
@@ -129,17 +140,6 @@ class MyClient(discord.Client):
             PUZZLE = pick_puzzle()
             await message.channel.send(f':sweat: Giving up? The mystery kanji was `{answer}`\nHere is a new one:\n\n{PUZZLE}')
             PUZZLE = None
-        elif m := re.match(r'l(?:evel)? (\d)', message.content[1:]):
-            try:
-                new_level = int(m.group(1))
-                if new_level not in range(1, MAX_LEVEL + 1):
-                    raise ValueError()
-            except ValueError:
-                await message.channel.send(f'Invalid level: {m.group(1)}')
-                return
-            LEVEL = new_level
-            PUZZLE = pick_puzzle()
-            await message.channel.send(f':arrows_clockwise: Changing to JLPT N{LEVEL} level.\n\n{PUZZLE}')
         elif message.content[1:] in {'h', 'help'}:
             await message.channel.send(self.help_msg)
         else:
